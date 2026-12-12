@@ -29,6 +29,10 @@ dependencies:
   excel: ^4.0.6
   connectivity_plus: ^6.1.5
   crypto: ^3.0.6
+  # 안드로이드 푸시(아침 보고) 전용. iOS/웹/데스크톱에서는 초기화하지 않는다.
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.0
+  flutter_local_notifications: ^18.0.1
 
 dev_dependencies:
   flutter_test:

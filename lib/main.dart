@@ -4,6 +4,7 @@ import 'dart:io' show Platform, exit;
 import 'package:crm_app/pages/login_page.dart';
 import 'package:crm_app/services/desktop_auth_session_service.dart';
 import 'package:crm_app/services/login_policy_service.dart';
+import 'package:crm_app/services/push_notification_service.dart';
 import 'package:crm_app/services/update_service.dart';
 import 'package:crm_app/theme/app_theme.dart';
 import 'package:crm_app/utils/store_utils.dart';
@@ -59,6 +60,9 @@ class _BootstrapAppState extends State<BootstrapApp> {
       ).timeout(const Duration(seconds: 10));
 
       await DesktopAuthSessionService.clearPersistedSession();
+
+      // 안드로이드 푸시(아침 보고) 초기화. 실패해도 앱 시작을 막지 않는다.
+      unawaited(PushNotificationService.instance.initialize());
 
       if (!mounted) return;
       setState(() {

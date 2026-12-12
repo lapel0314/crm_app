@@ -1,6 +1,10 @@
 [functions.auth-policy]
 verify_jwt = false
 
+# 아침 보고 푸시 발송. pg_cron이 비밀 헤더(x-kakao-crm-autoreg-secret)로 호출한다.
+[functions.morning-report-push]
+verify_jwt = false
+
 [auth]
 enabled = true
 site_url = "https://pinkphone-app.vercel.app"
