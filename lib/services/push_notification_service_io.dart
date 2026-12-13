@@ -154,17 +154,23 @@ class PushNotificationService {
   Future<void> _showForegroundNotification(RemoteMessage message) async {
     final notification = message.notification;
     if (notification == null) return;
+    final body = notification.body ?? '';
     await _localNotifications.show(
       DateTime.now().millisecondsSinceEpoch.remainder(100000),
       notification.title,
-      notification.body,
-      const NotificationDetails(
+      body,
+      NotificationDetails(
         android: AndroidNotificationDetails(
           channelId,
           channelName,
           channelDescription: channelDescription,
           importance: Importance.high,
           priority: Priority.high,
+          // 본문에 고객 목록 전체가 들어가므로 펼치면 다 보이게 한다.
+          styleInformation: BigTextStyleInformation(
+            body,
+            contentTitle: notification.title,
+          ),
         ),
       ),
       payload: message.data['type']?.toString(),

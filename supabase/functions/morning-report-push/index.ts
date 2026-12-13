@@ -2,8 +2,9 @@
 //
 // - 보고 계산은 기존 kakao-crm-mutate 함수의 morning_report를 그대로 재사용한다.
 //   (계산 로직을 두 곳에 두지 않기 위함. mutate의 morning_report는 읽기 전용이다.)
-// - 푸시 본문에는 건수 요약만 넣는다. 고객 이름·전화번호가 잠금화면에
-//   뜨지 않게 하기 위함이며, 전체 내용은 앱을 열어서 확인한다.
+// - 푸시 본문에는 카톡 운영방 보고와 똑같이 고객 이름·전화번호·가입일까지
+//   전체 목록을 넣는다 (2026-12-14 사장 지시). 접힌 상태에서는 첫 줄의
+//   건수 요약이 보이고, 펼치면 전체 목록이 보인다.
 // - 호출 인증은 autoreg/mutate와 같은 비밀 헤더(x-kakao-crm-autoreg-secret)를 쓴다.
 //   pg_cron이 매일 10:00 KST에 호출한다. 설정은 docs/android-push-notifications.md 참고.
 //
@@ -43,7 +44,27 @@ function kstDateString(now = new Date()): string {
   }).format(now);
 }
 
-function buildPushText(counts: MorningCounts): { title: string; body: string } {
+// FCM 메시지 전체 한도가 4KB라 본문이 너무 길면 줄 단위로 잘라낸다.
+const MAX_BODY_BYTES = 3400;
+
+function truncateBody(body: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(body).length <= MAX_BODY_BYTES) return body;
+  const suffix = "\n…길어서 이하 생략. 전체는 운영방 보고 확인";
+  const budget = MAX_BODY_BYTES - encoder.encode(suffix).length;
+  let cut = body;
+  while (encoder.encode(cut).length > budget) {
+    const idx = cut.lastIndexOf("\n");
+    if (idx <= 0) break;
+    cut = cut.slice(0, idx);
+  }
+  return cut + suffix;
+}
+
+function buildPushText(
+  counts: MorningCounts,
+  reportText: string,
+): { title: string; body: string } {
   const title = "아침 유지기간 보고";
   if (counts.total === 0) {
     return { title, body: "오늘 알림 대상 없음" };
@@ -56,7 +77,11 @@ function buildPushText(counts: MorningCounts): { title: string; body: string } {
   if (counts.addon_check > 0) {
     parts.push(`부가 미기재 ${counts.addon_check}`);
   }
-  return { title, body: parts.join(" · ") };
+  const summary = parts.join(" · ");
+  // report_text 첫 줄([아침 유지기간 보고] 날짜 시간)은 제목과 겹쳐서 뺀다.
+  const detail = reportText.split("\n").slice(1).join("\n").trim();
+  const body = detail ? `${summary}\n${detail}` : summary;
+  return { title, body: truncateBody(body) };
 }
 
 function base64UrlEncode(data: Uint8Array | string): string {
@@ -152,7 +177,7 @@ Deno.serve(async (req) => {
     // 본문이 비어 있어도 기본값으로 진행한다 (pg_cron 호출).
   }
 
-  // 1) 기존 mutate 함수에서 오늘 아침 보고 건수를 가져온다.
+  // 1) 기존 mutate 함수에서 오늘 아침 보고 전체를 가져온다.
   const reportResponse = await fetch(
     `${supabaseUrl}/functions/v1/kakao-crm-mutate`,
     {
@@ -181,7 +206,10 @@ Deno.serve(async (req) => {
     );
   }
   const counts = report.counts as MorningCounts;
-  const { title, body: pushBody } = buildPushText(counts);
+  const { title, body: pushBody } = buildPushText(
+    counts,
+    String(report.report_text ?? ""),
+  );
 
   // 2) 등록된 안드로이드 기기 토큰을 읽는다.
   const supabase = createClient(supabaseUrl, serviceRoleKey);
